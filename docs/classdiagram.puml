@@ -1,0 +1,263 @@
+
+@startuml
+Library Management System - Class Diagram
+
+' =====================================================
+' ENTITIES
+' =====================================================
+
+class Book {
+    - bookId : int
+    - title : String
+    - author : String
+    - isbn : String
+    - publicationYear : int
+    - bookStatus : BookStatus
+
+    + markAsBorrowed() : void
+    + markAsAvailable() : void
+}
+
+class Patron {
+    - patronId : int
+    - name : String
+    - email : String
+    - phone : String
+    - borrowingHistory : List<Loan>
+
+    + addLoan(loan : Loan) : void
+}
+
+class Loan {
+    - loanId : int
+    - book : Book
+    - patron : Patron
+    - checkoutDate : LocalDate
+    - returnDate : LocalDate
+    - loanStatus : LoanStatus
+
+    + markAsReturned() : void
+}
+
+class Reservation {
+    - reservationId : int
+    - book : Book
+    - patron : Patron
+    - reservationDate : LocalDate
+}
+
+enum BookStatus {
+    AVAILABLE
+    BORROWED
+}
+
+enum LoanStatus {
+    ACTIVE
+    RETURNED
+}
+
+
+' =====================================================
+' ENTITY RELATIONSHIPS
+' =====================================================
+
+Loan "*" --> "1" Book
+Loan "*" --> "1" Patron
+
+Reservation "*" --> "1" Book
+Reservation "*" --> "1" Patron
+
+Patron "1" o-- "*" Loan : borrowing history
+
+Book --> BookStatus
+Loan --> LoanStatus
+
+
+' =====================================================
+' REPOSITORIES
+' =====================================================
+
+interface BookRepository {
+    + save(book : Book) : void
+    + findById(bookId : int) : Optional<Book>
+    + findAll() : List<Book>
+    + deleteById(bookId : int) : void
+}
+
+interface PatronRepository {
+    + save(patron : Patron) : void
+    + findById(patronId : int) : Optional<Patron>
+    + findAll() : List<Patron>
+    + deleteById(patronId : int) : void
+}
+
+interface LoanRepository {
+    + save(loan : Loan) : void
+    + findById(loanId : int) : Optional<Loan>
+    + findAll() : List<Loan>
+    + findActiveLoanByBookId(bookId : int) : Optional<Loan>
+}
+
+interface ReservationRepository {
+    + save(reservation : Reservation) : void
+    + findByBookId(bookId : int) : List<Reservation>
+    + delete(reservation : Reservation) : void
+}
+
+
+' =====================================================
+' REPOSITORY IMPLEMENTATIONS
+' =====================================================
+
+class InMemoryBookRepository
+class InMemoryPatronRepository
+class InMemoryLoanRepository
+class InMemoryReservationRepository
+
+BookRepository <|.. InMemoryBookRepository
+PatronRepository <|.. InMemoryPatronRepository
+LoanRepository <|.. InMemoryLoanRepository
+ReservationRepository <|.. InMemoryReservationRepository
+
+
+' =====================================================
+' SERVICES
+' =====================================================
+
+class BookService {
+    - bookRepository : BookRepository
+
+    + addBook(book : Book) : void
+    + removeBook(bookId : int) : void
+    + updateBook(book : Book) : void
+    + searchBooks(keyword : String, strategy : BookSearchStrategy) : List<Book>
+}
+
+class PatronService {
+    - patronRepository : PatronRepository
+
+    + addPatron(patron : Patron) : void
+    + updatePatron(patron : Patron) : void
+    + findPatronById(patronId : int) : Patron
+    + getBorrowingHistory(patronId : int) : List<Loan>
+}
+
+class LendingService {
+    - bookRepository : BookRepository
+    - patronRepository : PatronRepository
+    - loanRepository : LoanRepository
+    - reservationManager : ReservationManager
+
+    + checkoutBook(bookId : int, patronId : int) : Loan
+    + returnBook(bookId : int) : void
+}
+
+class ReservationManager {
+    - reservationRepository : ReservationRepository
+    - observers : Map<Integer, List<BookObserver>>
+
+    + reserveBook(book : Book, patron : Patron) : void
+    + notifyObservers(book : Book) : void
+    + removeObserver(bookId : int, observer : BookObserver) : void
+}
+
+
+' =====================================================
+' SERVICE → REPOSITORY
+' =====================================================
+
+BookService --> BookRepository
+PatronService --> PatronRepository
+
+LendingService --> BookRepository
+LendingService --> PatronRepository
+LendingService --> LoanRepository
+LendingService --> ReservationManager
+
+ReservationManager --> ReservationRepository
+
+
+' =====================================================
+' STRATEGY PATTERN
+' =====================================================
+
+interface BookSearchStrategy {
+    + search(books : List<Book>, keyword : String) : List<Book>
+}
+
+class TitleSearchStrategy
+class AuthorSearchStrategy
+
+BookSearchStrategy <|.. TitleSearchStrategy
+BookSearchStrategy <|.. AuthorSearchStrategy
+
+BookService --> BookSearchStrategy
+
+
+' =====================================================
+' OBSERVER PATTERN
+' =====================================================
+
+interface BookObserver {
+    + update(book : Book) : void
+}
+
+class PatronNotificationObserver {
+    - patron : Patron
+
+    + update(book : Book) : void
+}
+
+BookObserver <|.. PatronNotificationObserver
+
+ReservationManager --> BookObserver
+PatronNotificationObserver --> Patron
+
+
+' =====================================================
+' APPLICATION
+' =====================================================
+
+class Main
+
+Main --> BookService
+Main --> PatronService
+Main --> LendingService
+Main --> ReservationManager
+@enduml
+
+Architecture :
+                        Main
+                          |
+             +------------+------------+
+             |            |            |
+             v            v            v
+        BookService  PatronService  LendingService
+             |            |            |
+             v            v            v
+       BookRepository PatronRepository LoanRepository
+             |            |            |
+             v            v            v
+       InMemory...   InMemory...    InMemory...
+
+
+                    BookService
+                         |
+                         v
+              BookSearchStrategy
+                    /        \
+                   /          \
+                  v            v
+          TitleSearch      AuthorSearch
+
+
+                 LendingService
+                       |
+                       v
+              ReservationManager
+                       |
+                       v
+                  BookObserver
+                       |
+                       v
+            PatronNotificationObserver
